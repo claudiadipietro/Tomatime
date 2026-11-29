@@ -25,10 +25,24 @@ public class Session
     /// </summary>
     public DateTime? ActualStartTime { get; set; }
 
+    /// <summary>
+    /// Gets or sets the timestamp of the last activity during the session.
+    /// </summary>
     public DateTime? LastActivityAt { get; set; }
 
+    /// <summary>
+    /// Gets or sets the timestamp when the session ended.
+    /// </summary>
     public DateTime? EndedAt { get; set; }
+
+    /// <summary>
+    /// Gets or sets the break extensions applied during the session.
+    /// </summary>
     public int[] BreakExtensions { get; set; } = [];
+
+    /// <summary>
+    /// Gets or sets a value indicating whether a stored break was applied during the session.
+    /// </summary>
     public bool StoredBreakApplied { get; set; }
 
     /// <summary>
