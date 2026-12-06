@@ -56,9 +56,8 @@ public class RewardDatabaseService : IRewardDatabaseService
         existingReward.Description = reward.Description;
         existingReward.Cost = reward.Cost;
 
-        _repository.Update(reward);
         await _repository.SaveChangesAsync();
-        return reward;
+        return existingReward;
     }
 
     public async Task<List<Reward>> GetAllRewardsAsync()

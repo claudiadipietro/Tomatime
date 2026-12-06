@@ -1,6 +1,7 @@
 using System.Net.Mail;
 using System.Security.Cryptography;
 using System.Text;
+using System.IdentityModel.Tokens.Jwt;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -17,6 +18,72 @@ namespace Tomatime.Api.Tests;
 
 public class PasswordResetEmailTests
 {
+    [Fact]
+    public async Task SignupNormalizesIdentityHashesPasswordAndCreatesShortLivedAccessAndRefreshTokens()
+    {
+        var users = new FakeUsers();
+        var refreshTokens = new FakeRefreshTokens();
+        var service = CreateService(users, new FakeTokens(), new PasswordResetEmailQueue(),
+            Config(new()
+            {
+                ["Jwt:Key"] = "test-signing-key-with-at-least-32-characters",
+            }), "Development", new FakeLogger(), refreshTokens);
+
+        AuthSessionTokens? result = await service.SignupAsync(
+            new SignupRequest(" Jane ", " JANE@Example.COM ", "correct-horse"));
+
+        Assert.NotNull(result);
+        Assert.Equal("Jane", users.User!.Name);
+        Assert.Equal("jane@example.com", users.User.Email);
+        Assert.Equal("default", users.User.CurrentTheme);
+        Assert.NotEqual("correct-horse", users.User.PasswordHash);
+        Assert.Equal(PasswordVerificationResult.Success,
+            new PasswordHasher<User>().VerifyHashedPassword(users.User, users.User.PasswordHash, "correct-horse"));
+        var storedRefreshToken = Assert.Single(refreshTokens.Items);
+        Assert.Equal(7, storedRefreshToken.UserId);
+        Assert.Equal(Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(result.RefreshToken))),
+            storedRefreshToken.TokenHash);
+        Assert.Equal(result.RefreshTokenExpiresAt, storedRefreshToken.ExpiresAt);
+        Assert.InRange(result.RefreshTokenExpiresAt, DateTimeOffset.UtcNow.AddDays(29), DateTimeOffset.UtcNow.AddDays(31));
+
+        var jwt = new JwtSecurityTokenHandler().ReadJwtToken(result.Response.AccessToken);
+        Assert.Equal("7", jwt.Subject);
+        Assert.Equal("jane@example.com", jwt.Claims.Single(claim => claim.Type == JwtRegisteredClaimNames.Email).Value);
+        Assert.Equal("Jane", jwt.Claims.Single(claim => claim.Type == System.Security.Claims.ClaimTypes.Name).Value);
+        Assert.InRange(result.Response.ExpiresAt, DateTimeOffset.UtcNow.AddMinutes(14), DateTimeOffset.UtcNow.AddMinutes(16));
+    }
+
+    [Fact]
+    public async Task SignupRejectsDuplicateEmailAndLoginRejectsUnknownOrIncorrectCredentials()
+    {
+        var existing = new User { Id = 9, Name = "Existing", Email = "person@example.com", PasswordHash = "hash" };
+        var duplicateUsers = new FakeUsers { User = existing };
+        var duplicateTokens = new FakeRefreshTokens();
+        var duplicateService = CreateService(duplicateUsers, new FakeTokens(), new PasswordResetEmailQueue(),
+            Config(new() { ["Jwt:Key"] = "test-signing-key-with-at-least-32-characters" }),
+            "Development", new FakeLogger(), duplicateTokens);
+        Assert.Null(await duplicateService.SignupAsync(new("Other", " PERSON@example.com ", "password")));
+        Assert.Empty(duplicateTokens.Items);
+        Assert.Equal("person@example.com", duplicateUsers.LookedUpEmail);
+
+        var hasher = new PasswordHasher<User>();
+        var user = new User { Id = 12, Name = "Person", Email = "person@example.com" };
+        user.PasswordHash = hasher.HashPassword(user, "correct-password");
+        var users = new FakeUsers { User = user };
+        var refreshTokens = new FakeRefreshTokens();
+        var service = CreateService(users, new FakeTokens(), new PasswordResetEmailQueue(),
+            Config(new() { ["Jwt:Key"] = "test-signing-key-with-at-least-32-characters" }),
+            "Development", new FakeLogger(), refreshTokens);
+
+        Assert.Null(await service.LoginAsync(new("unknown@example.com", "correct-password")));
+        Assert.Null(await service.LoginAsync(new(" PERSON@example.com ", "wrong-password")));
+        Assert.Empty(refreshTokens.Items);
+        var tokens = await service.LoginAsync(new(" PERSON@example.com ", "correct-password"));
+        Assert.NotNull(tokens);
+        Assert.Single(refreshTokens.Items);
+        Assert.Equal("person@example.com", users.LookedUpEmail);
+    }
+
     [Fact]
     public async Task SendsMessageThroughGmailTransport()
     {
@@ -152,8 +219,8 @@ public class PasswordResetEmailTests
         new ConfigurationBuilder().AddInMemoryCollection(values).Build();
 
     private static AuthService CreateService(FakeUsers users, FakeTokens tokens, PasswordResetEmailQueue queue,
-        IConfiguration config, string environment, FakeLogger logger) =>
-        new(users, tokens, new FakeRefreshTokens(),
+        IConfiguration config, string environment, FakeLogger logger, FakeRefreshTokens? refreshTokens = null) =>
+        new(users, tokens, refreshTokens ?? new FakeRefreshTokens(),
             new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
                 .UseNpgsql("Host=localhost;Database=unused;Username=unused;Password=unused")
                 .Options),
@@ -197,10 +264,17 @@ public class PasswordResetEmailTests
     {
         public User? User;
         public bool LookupCalled;
-        public Task<User?> GetUserByEmailAsync(string email) { LookupCalled = true; return Task.FromResult(User); }
-        public Task<User?> GetUserByIdAsync(int userId) => throw new NotImplementedException();
-        public Task<User?> CreateUserAsync(User user) => throw new NotImplementedException();
-        public Task<User?> UpdateUserAsync(User user) => throw new NotImplementedException();
+        public string? LookedUpEmail { get; private set; }
+        public int UserIdRequested { get; private set; }
+        public Task<User?> GetUserByEmailAsync(string email)
+        {
+            LookupCalled = true;
+            LookedUpEmail = email;
+            return Task.FromResult(User?.Email == email ? User : null);
+        }
+        public Task<User?> GetUserByIdAsync(int userId) { UserIdRequested = userId; return Task.FromResult(User?.Id == userId ? User : null); }
+        public Task<User?> CreateUserAsync(User user) { user.Id = 7; User = user; return Task.FromResult<User?>(user); }
+        public Task<User?> UpdateUserAsync(User user) { User = user; return Task.FromResult<User?>(user); }
         public Task<bool> DeleteUserAsync(int userId) => throw new NotImplementedException();
     }
 
@@ -249,9 +323,10 @@ public class PasswordResetEmailTests
 
     private sealed class FakeRefreshTokens : IRepository<RefreshToken>
     {
+        public List<RefreshToken> Items = [];
         public IQueryable<RefreshToken> Query() => Array.Empty<RefreshToken>().AsQueryable();
         public Task<RefreshToken?> GetByIdAsync(object id, CancellationToken cancellationToken = default) => throw new NotImplementedException();
-        public Task AddAsync(RefreshToken entity, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task AddAsync(RefreshToken entity, CancellationToken cancellationToken = default) { Items.Add(entity); return Task.CompletedTask; }
         public void Update(RefreshToken entity) => throw new NotImplementedException();
         public void Remove(RefreshToken entity) => throw new NotImplementedException();
         public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default) => Task.FromResult(1);
