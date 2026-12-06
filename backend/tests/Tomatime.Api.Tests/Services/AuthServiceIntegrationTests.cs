@@ -79,11 +79,11 @@ public sealed class AuthServiceIntegrationTests
 
             Assert.True(await service.ResetPasswordAsync(new ResetPasswordRequest(rawToken, "new-password")));
             Assert.False(await service.ResetPasswordAsync(new ResetPasswordRequest(rawToken, "another-password")));
-            Assert.NotNull(await service.LoginAsync(new LoginRequest(user.Email, "new-password")));
-            Assert.Null(await service.LoginAsync(new LoginRequest(user.Email, "old-password")));
             Assert.Null(await service.RefreshAsync(signup.RefreshToken));
             Assert.True(await db.RefreshTokens.Where(token => token.UserId == user.Id)
                 .AllAsync(token => token.RevokedAt != null));
+            Assert.NotNull(await service.LoginAsync(new LoginRequest(user.Email, "new-password")));
+            Assert.Null(await service.LoginAsync(new LoginRequest(user.Email, "old-password")));
             Assert.NotNull((await db.PasswordResetTokens.SingleAsync(token => token.UserId == user.Id)).UsedAt);
         }
         finally

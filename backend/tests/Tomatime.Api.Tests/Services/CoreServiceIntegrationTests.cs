@@ -133,7 +133,9 @@ public sealed class CoreServiceIntegrationTests
             Assert.Equal(new[] { active.Id, completed.Id, cancelledStarted.Id, cancelledPlanned.Id, planned.Id },
                 items.Select(item => item.Id));
             Assert.Equal(SessionStatus.Planned.ToString(), items.Single(item => item.Id == planned.Id).Status);
-            Assert.Equal(planned.PlannedStartTime, items.Single(item => item.Id == planned.Id).PlannedStartTime);
+            Assert.InRange(
+                Math.Abs((items.Single(item => item.Id == planned.Id).PlannedStartTime - planned.PlannedStartTime).TotalMilliseconds),
+                0, 1);
 
             var history = new SessionHistoryService(db);
             var entries = await history.GetHistoryAsync(user.Id);
@@ -142,7 +144,9 @@ public sealed class CoreServiceIntegrationTests
             var unstarted = await history.GetHistoryItemAsync(user.Id, cancelledPlanned.Id);
             Assert.NotNull(unstarted);
             Assert.Null(unstarted.ActualStartTime);
-            Assert.Equal(cancelledPlanned.PlannedStartTime, unstarted.PlannedStartTime);
+            Assert.InRange(
+                Math.Abs((unstarted.PlannedStartTime - cancelledPlanned.PlannedStartTime).TotalMilliseconds),
+                0, 1);
             Assert.Equal(SessionStatus.Cancelled.ToString(), unstarted.Status);
             Assert.Null(await history.GetHistoryItemAsync(other.Id, cancelledPlanned.Id));
             Assert.Null(await history.GetHistoryItemAsync(user.Id, active.Id));

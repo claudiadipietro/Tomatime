@@ -83,14 +83,14 @@ public sealed class DatabaseServiceIntegrationTests
             var savedReward = await rewards.UpdateRewardAsync(rewardUpdate);
             Assert.Equal(("updated reward", "updated description", 8),
                 (savedReward!.Name, savedReward.Description, savedReward.Cost));
-            Assert.Null(await rewards.UpdateRewardAsync(new Reward { Id = -1 }));
+            Assert.Null(await rewards.UpdateRewardAsync(new Reward { Id = rewardId + 2 }));
             Assert.Contains(await rewards.GetAllRewardsAsync(), item => item.Id == rewardId);
 
             var theme = new Theme { Id = themeId, Name = "test theme" };
             Assert.Same(theme, await themes.CreateThemeAsync(theme));
             var savedTheme = await themes.UpdateThemeAsync(new Theme { Id = themeId, Name = "updated theme" });
             Assert.Equal("updated theme", savedTheme!.Name);
-            Assert.Null(await themes.UpdateThemeAsync(new Theme { Id = -1, Name = "missing" }));
+            Assert.Null(await themes.UpdateThemeAsync(new Theme { Id = themeId + 2, Name = "missing" }));
             Assert.Equal(themeId, (await themes.GetAllThemesAsync()).Single(item => item.Id == themeId).Id);
 
             var userReward = new UserReward
