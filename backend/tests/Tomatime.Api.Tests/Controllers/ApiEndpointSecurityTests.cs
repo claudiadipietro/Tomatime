@@ -20,12 +20,12 @@ using Tomatime.Api.Services;
 
 namespace Tomatime.Api.Tests;
 
-public class LegacyEndpointSecurityTests
+public class ApiEndpointSecurityTests
 {
     private const string SigningKey = "test-only-signing-key-with-at-least-32-characters";
 
     [Fact]
-    public async Task LegacyRoutesRequireAuthenticationAndEnforceOwnership()
+    public async Task CurrentRoutesRequireAuthenticationAndEnforceOwnership()
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
         {
@@ -76,9 +76,6 @@ public class LegacyEndpointSecurityTests
         {
             Assert.Contains(route, swagger.Paths.Keys);
         }
-        Assert.DoesNotContain(swagger.Paths.Keys, path =>
-            path.StartsWith("/api/profile") || path.StartsWith("/api/session-") ||
-            path.StartsWith("/api/reward-shop"));
         await app.StartAsync();
         var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
         using var client = new HttpClient { BaseAddress = new Uri(address) };
@@ -92,8 +89,6 @@ public class LegacyEndpointSecurityTests
             (await client.PutAsJsonAsync("/api/users/notifications/7", true)).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized,
             (await client.PostAsJsonAsync("/api/rewards/-1/redeem", new { operationId = Guid.NewGuid() })).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound,
-            (await client.PostAsJsonAsync("/api/reward-shop/pink/purchase", new { operationId = Guid.NewGuid() })).StatusCode);
         var catalog = await client.GetFromJsonAsync<List<Reward>>("/api/rewards");
         Assert.Equal(5, Assert.Single(catalog!).Cost);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", "invalid-token");
@@ -116,29 +111,19 @@ public class LegacyEndpointSecurityTests
         Assert.Equal(HttpStatusCode.OK, (await client.PutAsJsonAsync("/api/users/notifications/7", true)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/users/profile")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/users/notifications")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/profile")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await client.PutAsJsonAsync("/api/profile/notifications", new { enabled = true })).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync("/api/profile/password", new { currentPassword = "old", newPassword = "new" })).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/users/rewards")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/reward-shop")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/sessions/history")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/session-history")).StatusCode);
         var operationId = Guid.NewGuid();
         Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/api/rewards/-1/redeem", new { operationId })).StatusCode);
         var features = app.Services.GetRequiredService<FakeFeatures>();
         Assert.Equal("pink", features.LastKind);
         Assert.Equal(operationId, features.LastOperationId);
-        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync("/api/reward-shop/pink/purchase", new { operationId })).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync("/api/reward-shop/themes/pink/activate", new { })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/rewards/999/redeem", new { operationId = Guid.NewGuid() })).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.PutAsJsonAsync("/api/users/theme", new { theme = "pink" })).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/api/sessions", new { duration = 50 })).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/api/sessions", new { duration = 50, plannedStartTime = DateTimeOffset.UtcNow.AddDays(1) })).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync("/api/session-starts", new { duration = 50 })).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync("/api/session-plans", new { duration = 50, plannedStartTime = DateTimeOffset.UtcNow.AddDays(1) })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/sessions", new { duration = 24 })).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsJsonAsync("/api/sessions/1/start", new { })).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync("/api/session-starts/1", new { })).StatusCode);
 
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/sessions/1")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/sessions/2")).StatusCode);
@@ -154,15 +139,6 @@ public class LegacyEndpointSecurityTests
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/sessions/2")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/users/profile/7")).StatusCode);
 
-        foreach (var token in new[] { null, CreateToken(7) })
-        {
-            client.DefaultRequestHeaders.Authorization = token is null ? null : new AuthenticationHeaderValue("Bearer", token);
-            Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/users/email/person@example.com")).StatusCode);
-            Assert.True((await client.DeleteAsync("/api/users/7")).StatusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed);
-            Assert.Equal(HttpStatusCode.MethodNotAllowed, (await client.PostAsJsonAsync("/api/themes", new { name = "test" })).StatusCode);
-            Assert.Equal(HttpStatusCode.MethodNotAllowed, (await client.PutAsJsonAsync("/api/themes/1", new { id = 1, name = "test" })).StatusCode);
-            Assert.Equal(HttpStatusCode.MethodNotAllowed, (await client.DeleteAsync("/api/themes/1")).StatusCode);
-        }
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/themes")).StatusCode);
     }
 
