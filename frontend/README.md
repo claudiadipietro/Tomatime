@@ -148,10 +148,16 @@ Translation files are stored in `public/i18n/`. Add matching keys to both `en.js
 
 ## Running unit tests
 
-To execute unit tests with the [Vitest](https://vitest.dev/) test runner, use the following command:
+From `frontend`, run the [Vitest](https://vitest.dev/) suite once with:
 
 ```bash
-ng test
+npm test -- --watch=false
+```
+
+To collect coverage and open the HTML report at `coverage/frontend/index.html`:
+
+```bash
+npm test -- --watch=false --coverage
 ```
 
 ## Running end-to-end tests
