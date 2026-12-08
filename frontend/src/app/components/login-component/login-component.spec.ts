@@ -25,10 +25,6 @@ describe('LoginComponent', () => {
     await fixture.whenStable();
   });
 
-  it('should create', () => {
-    expect(component).toBeTruthy();
-  });
-
   it('shows the request confirmation after the server responds', async () => {
     component.toggleForgotPassword();
     component.forgotPasswordForm.setValue({ email: 'jane@example.com' });

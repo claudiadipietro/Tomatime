@@ -71,6 +71,25 @@ describe('API URL configuration', () => {
     retry.flush({});
   });
 
+  it('clears the session and propagates an unsuccessful refresh', () => {
+    let status = 0;
+    http.get('/api/dashboard').subscribe({ error: (error) => status = error.status });
+    requests.expectOne(`${origin}/api/dashboard`).flush('', { status: 401, statusText: 'Unauthorized' });
+    requests.expectOne(`${origin}/api/auth/refresh`).flush('', { status: 401, statusText: 'Unauthorized' });
+    expect(status).toBe(401);
+    expect(TestBed.inject(AuthSessionService).accessToken).toBeNull();
+    requests.expectNone(`${origin}/api/dashboard`);
+  });
+
+  it('propagates non-authentication failures without refreshing', () => {
+    let status = 0;
+    http.get('/api/dashboard').subscribe({ error: (error) => status = error.status });
+    requests.expectOne(`${origin}/api/dashboard`).flush('', { status: 500, statusText: 'Server Error' });
+    expect(status).toBe(500);
+    requests.expectNone(`${origin}/api/auth/refresh`);
+    expect(TestBed.inject(AuthSessionService).accessToken).toBe('test-token');
+  });
+
   it('leaves other URLs untouched and does not add a token', () => {
     for (const url of ['/i18n/en.json', 'https://other.example.test/api/dashboard']) {
       http.get(url).subscribe();
