@@ -9,21 +9,6 @@ import { provideHttpClient } from '@angular/common/http';
 @Component({ template: '' })
 class PageComponent {}
 
-describe('App', () => {
-  beforeEach(async () => {
-    await TestBed.configureTestingModule({
-      imports: [App],
-      providers: [provideHttpClient(), provideRouter([]), provideTranslateService({ fallbackLang: 'en', lang: 'en' })],
-    }).compileComponents();
-  });
-
-  it('should create the app', () => {
-    const fixture = TestBed.createComponent(App);
-    const app = fixture.componentInstance;
-    expect(app).toBeTruthy();
-  });
-});
-
 describe('App language picker placement', () => {
   it('moves the language picker out of the public toolbar on the dashboard', async () => {
     await TestBed.configureTestingModule({

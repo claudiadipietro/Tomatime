@@ -4,7 +4,6 @@ import { provideTranslateService } from '@ngx-translate/core';
 import { LandingPageComponent } from './landing-page-component';
 
 describe('LandingPageComponent', () => {
-  let component: LandingPageComponent;
   let fixture: ComponentFixture<LandingPageComponent>;
 
   beforeEach(async () => {
@@ -14,11 +13,12 @@ describe('LandingPageComponent', () => {
     }).compileComponents();
 
     fixture = TestBed.createComponent(LandingPageComponent);
-    component = fixture.componentInstance;
     await fixture.whenStable();
   });
 
-  it('should create', () => {
-    expect(component).toBeTruthy();
+  it('offers links to sign in and register', () => {
+    const element: HTMLElement = fixture.nativeElement;
+    const links = element.querySelectorAll<HTMLAnchorElement>('.landing-actions a');
+    expect(Array.from(links, (link) => link.getAttribute('href'))).toEqual(['/login', '/register']);
   });
 });
