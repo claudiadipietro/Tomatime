@@ -29,7 +29,9 @@ export const appConfig: ApplicationConfig = {
       lang: 'en',
     }),
     provideAppInitializer(() => inject(LanguageService).initialize()),
-    provideAppInitializer(() => inject(AuthService).restoreSession()),
+    provideAppInitializer(() => {
+      inject(AuthService).restoreSession().subscribe();
+    }),
     provideServiceWorker('ngsw-worker.js', {
       enabled: !isDevMode(),
       registrationStrategy: 'registerWhenStable:30000',
