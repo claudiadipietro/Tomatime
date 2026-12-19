@@ -32,7 +32,7 @@ No es necesario instalar Node.js, .NET ni PostgreSQL en el ordenador para ejecut
    openssl rand -hex 32
    ```
 
-   Se debe copiar el primer resultado en `POSTGRES_PASSWORD` y el segundo en `JWT_KEY`, sin espacios ni comillas. Si no se tiene `openssl`, se pueden generar dos cadenas aleatorias hexadecimales seguras por otro medio (por ejemplo, [en el siguiente enlace](https://randomkeygen.com/openssl-rand-hex).
+   Se debe copiar el primer resultado en `POSTGRES_PASSWORD` y el segundo en `JWT_KEY`, sin espacios ni comillas. Si no se tiene `openssl`, se pueden generar dos cadenas aleatorias hexadecimales seguras por otro medio (por ejemplo, [en el siguiente enlace](https://randomkeygen.com/openssl-rand-hex)).
 
 3. Opcional - Para que funcione la recuperación de contraseña, se debe rellenar también `GMAIL_ADDRESS` y `GMAIL_APP_PASSWORD` con una cuenta de Gmail y su contraseña de aplicación (no la contraseña del Gmail, sino la contraseña de aplicación, que se puede obtener en [el siguiente enlace](https://myaccount.google.com/u/1/apppasswords)). La contraseña de aplicación se debe poner sin espacios. Si quedan los valores vacíos, la aplicación arranca, pero **no enviará correos**.
 
